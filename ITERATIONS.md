@@ -13,3 +13,8 @@ Update this file with every completed change and commit it with the source. Push
 **Verification.** The native Swift app built and passed signature verification in staging. An isolated WKWebView test exercised sticky green, blue and red ink, the H1 and H2 paths, shortcut suppression, lists, equation display and editing, and a 22,050-character paste across six A4 sheets. It checked text retention, caret transfer, undo and redo, landscape dimensions, and editable copy import. JavaScript and Python syntax checks passed. The sandbox blocked the Jupyter worker’s local connection, so the kernel run remains unverified in this session.
 
 **Release status.** The signed build was staged. The installed copy is outside the session’s writable directories. GitHub publication is pending because this shell has no network access, the saved GitHub CLI credential is invalid, and the browser session was signed out.
+
+### 30 November 2026 · Release workflow follow-up
+
+- Use one staged build and reuse a single isolated test instance when an interactive check needs one. Close it at the end, bound UI attempts and check the version at the normal launcher before calling an update installed.
+- Confirmed the signed staged build is 0.3.5 and the normal Desktop launcher still targets the installed 0.3.4 bundle. Retried publishing. The shell still could not resolve github.com and GitHub CLI still reported the saved za522 credential as invalid.

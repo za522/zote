@@ -1,6 +1,6 @@
 # Zote
 
-Read PRODUCT.md, DESIGN.md, and ITERATIONS.md before editing. Preserve user notebooks and unrelated changes. Use an isolated test notebook.
+Read PRODUCT.md, DESIGN.md, and ITERATIONS.md before editing. Preserve user notebooks and unrelated changes. Use an isolated test notebook. Start with command-line checks and one staged build. If native UI verification is necessary, reuse a single isolated test instance and close it when checks finish. Keep UI attempts bounded. Verify the installed bundle version separately from the staged build.
 
 For every completed change, update ITERATIONS.md in the same commit. Record the requested behaviour, implementation decisions, verification, and anything still blocked. For releases, also update CHANGELOG.md and Info.plist. Check modified JavaScript, the Python worker, and the native build as applicable.
 
