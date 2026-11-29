@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleDisplayName</key><string>Zote</string>
+<key>CFBundleName</key><string>Zote</string>
+<key>CFBundleExecutable</key><string>CodeNotes</string>
+<key>CFBundleIdentifier</key><string>local.zain.code-notes</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.3.5</string>
+<key>CFBundleVersion</key><string>15</string>
+<key>UTExportedTypeDeclarations</key>
+<array>
+  <dict>
+    <key>UTTypeIdentifier</key><string>local.zain.zote-notebook</string>
+    <key>UTTypeDescription</key><string>Zote Notebook</string>
+    <key>UTTypeConformsTo</key><array><string>public.json</string></array>
+    <key>UTTypeTagSpecification</key>
+    <dict><key>public.filename-extension</key><array><string>zote</string></array></dict>
+  </dict>
+</array>
+<key>NSMicrophoneUsageDescription</key><string>Zote uses the microphone to transcribe your notes on this Mac.</string>
+<key>CFBundleIconFile</key><string>ZoteIcon</string>
+<key>NSHighResolutionCapable</key><true/>
+</dict></plist>

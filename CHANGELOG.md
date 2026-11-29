@@ -1,0 +1,65 @@
+# Changelog
+
+## 0.3.5
+
+- Added sticky writing ink for paragraphs and headings, a pressed swatch, green ink, and double-key shortcuts for all four colours.
+- Added bullet and numbered lists with Enter to continue, empty Enter to exit, and Backspace or Shift+Tab to remove the marker.
+- Removed the grey frame from rendered equations and shortened the editor’s text caret.
+- Fixed sheets to portrait or landscape A4. Overflow continues onto the next sheet, and undo restores content and page boundaries together.
+- Grouped notebook, page, and zoom controls in the toolbar. Moved orientation, ruling, and page numbers into Paper.
+
+## 0.3.4
+
+Bottom formatting toolbar for bold, italic, underline, alignment and black, blue or red ink. LaTeX cells render locally, translate common spoken or typed math phrases, and open their editable source on double-click. Saved notebook copies preserve formatting and equations.
+
+## 0.3.3
+
+Native File, Edit, View and Window menus. Command-S saves the notebook library. Command-Shift-S writes a portable Zote notebook that File → Open imports as a separate editable copy. Edit adds notebook search, and View exposes navigation and page zoom.
+
+## 0.3.2
+
+Fn push-to-talk works in the Zote window with other dictation apps open. Use distinct global shortcuts to prevent duplicate recording.
+
+## 0.3.1
+
+Fix the speech engine’s shutdown order, feed the meter directly from audio capture, and format numbered dictation after an introductory sentence.
+
+## 0.3.0
+
+Built-in offline English dictation with Parakeet, a live transcription bubble, cancel and finish controls, and optional Fn push-to-talk when another dictation app is closed.
+
+## 0.2.7
+
+Handy dictation cue in the toolbar and an Fn shortcut that focuses the note body for transcription.
+
+## 0.2.6
+
+Section-based contents with page ranges, optional page numbers, confirmation when a page is added, and recoverable notebook deletion from the shelf.
+
+## 0.2.5
+
+The cover and sheets share one scrollable view. A slower bottom pull leaves more time to preview or cancel the next sheet.
+
+## 0.2.4
+
+Live Python syntax highlighting in code cells.
+
+## 0.2.3
+
+Undo and redo for writing and code-cell edits. The page title shares the writing flow, and clicking before a Python cell places a paragraph above it.
+
+## 0.2.2
+
+Cursor-centered page zoom with trackpad pinch, and a blank sheet that rises when pulling past the bottom.
+
+## 0.2.1
+
+Full leather first sheet, shelf add tile, centered naming dialog, live title updates, and a pull-to-reveal page action.
+
+## 0.2.0
+
+Zote name and Z icon, leather notebook covers, and an inline naming step before creating a notebook.
+
+## 0.1.0
+
+Notebook library, automatic contents, A4 sheets, slash commands, local Python cells, and TXT, Markdown, PDF and Word exports.
