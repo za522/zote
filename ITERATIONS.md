@@ -32,3 +32,8 @@ Update this file with every completed change and commit it with the source. Push
 - Keep Paper hidden until its button opens the panel. Close it on notebook scroll, outside click, or Escape. The shelf and covers use a softer, higher-resolution leather grain.
 - Stage the release with strict signature verification before placing it at `local-build/Zote.app`, then verify the signed contents again. macOS adds Finder package metadata in the workspace. The one-time launcher setup backs up the installed bundle and saved notebook library and redirects the existing launcher to the writable build.
 - Background checks passed for bottom gating, pull threshold, preview retention and cancellation, arrival scroll handling, and Paper visibility. Interactive motion and texture appearance were not evaluated on the running app. This session cannot write to Applications. GitHub publication remains blocked because the shell cannot resolve github.com.
+
+## 0.3.8 · 1 December 2026
+
+- Apply the paper background only to writing sheets. The generic paper shorthand had reset the cover's leather image and brown fallback, leaving pale type on white.
+- Checked the cover and sheet selectors, verified the JPEG and signed bundle, and confirmed the existing Desktop launcher resolves to 0.3.8 with the corrected stylesheet. The running app was left open. GitHub remains unreachable from this session.

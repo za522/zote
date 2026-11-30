@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.8
+
+- Restore the dark leather background on the notebook cover by applying the white paper background only to writing sheets.
+
 ## 0.3.7
 
 - Require a deliberate pull after the notebook reaches the bottom. Hold the preview through pauses and small reversals, and grow a plus during the sheet reveal.
