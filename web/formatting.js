@@ -85,7 +85,7 @@ function mountFormatting(toolbar) {
   const commands = [
     ["bold", "B"], ["italic", "I"], ["underline", "U"],
     ["left", "≡"], ["center", "≡"], ["right", "≡"],
-    ...Object.keys(noteColors).map(color => [color, "●"])
+    ...Object.keys(noteColors).map(color => [color, ""])
   ];
   toolbar.replaceChildren();
   for (const [command, label] of commands) {
@@ -95,6 +95,9 @@ function mountFormatting(toolbar) {
     const shortcut = Object.keys(inkKeys).find(key => inkKeys[key] === command);
     if (shortcut) {
       control.classList.add("ink-swatch");
+      const dot = node("span", "ink-dot");
+      dot.setAttribute("aria-hidden", "true");
+      control.append(dot);
       control.style.setProperty("--swatch", noteColors[command]);
       control.setAttribute("aria-pressed", String(command === writingInk));
     }

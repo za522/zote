@@ -18,3 +18,10 @@ Update this file with every completed change and commit it with the source. Push
 
 - Use one staged build and reuse a single isolated test instance when an interactive check needs one. Close it at the end, bound UI attempts and check the version at the normal launcher before calling an update installed.
 - Confirmed the signed staged build is 0.3.5 and the normal Desktop launcher still targets the installed 0.3.4 bundle. Retried publishing. The shell still could not resolve github.com and GitHub CLI still reported the saved za522 credential as invalid.
+
+## 0.3.6 · 30 November 2026
+
+- Give the overscroll preview translucent paper that grows with the pull. A committed sheet expands and settles while the view scrolls into place. Add Page uses the same landing and adds the sheet without rebuilding the notebook viewer.
+- Add shelf and notebook transitions and spring feedback on controls. Reduced Motion skips the moving transitions.
+- Give every ink swatch a dedicated colour dot. Replace the Paper dropdowns with an anchored panel showing orientation, ruling, and page numbering together.
+- Verified the page creation and Reduced Motion paths, ink palette, and Paper control state with background checks. The saved notebook was compared with the pre-upgrade backup without editing the user's library. The existing native executable was reused in the signed, staged 0.3.6 build. Interactive checks and installation in Applications remain pending. The GitHub host could not be resolved from this session.

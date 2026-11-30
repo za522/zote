@@ -9,6 +9,7 @@ let timer;
 let pagePull;
 let zoomControls;
 let viewer;
+let finishPageArrival;
 const visibleHistories = new Map();
 const dictationTargets = new Map();
 let voice = null;
@@ -59,28 +60,93 @@ function contentsFor(notebook) {
   });
 }
 
-function addPage(notebook, preview) {
+function revealView(element, direction = 1) {
+  if (!element || reducedMotion()) return;
+  element.animate([
+    { opacity: .28, transform: "translateY(" + 10 * direction + "px) scale(.992)" },
+    { opacity: 1, transform: "none" }
+  ], { duration: 230, easing: "cubic-bezier(.2,.75,.28,1)" });
+}
+
+function addPage(notebook, refreshContents, origin) {
+  finishPageArrival?.();
+  if (activeBook() !== notebook) return;
   const editor = sheetEditors.get(notebook.current) || sheetEditors.values().next().value;
   editor?.checkpoint();
   const item = page();
   notebook.pages.push(item);
-  go(notebook, item.id);
-  if (preview && !reducedMotion()) {
-    const paper = sheetElement(item.id);
-    const end = paper.getBoundingClientRect();
-    paper.animate([
-      { transform: "translate(" + (preview.left - end.left) + "px," + (preview.top - end.top) + "px) scale(" + preview.width / end.width + ")", opacity: 0.8 },
-      { transform: "none", opacity: 1 }
-    ], { duration: 240, easing: "cubic-bezier(.2,0,0,1)" });
+  notebook.current = item.id;
+  renderSheet(notebook, item, refreshContents, notebook.pages.length);
+  refreshContents();
+  viewer?.refresh();
+  window.dispatchEvent(new Event("resize"));
+  save();
+
+  const paper = sheetElement(item.id);
+  const title = paper.querySelector(".page-title");
+  if (reducedMotion()) {
+    paper.scrollIntoView({ block: "start", inline: "nearest" });
+  } else {
+    animateNewPage(paper, origin);
   }
-  const title = sheetElement(item.id).querySelector(".page-title");
   title.focus({ preventScroll: true });
   const range = document.createRange();
   range.selectNodeContents(title);
-  const selection = window.getSelection();
-  selection.removeAllRanges();
-  selection.addRange(range);
+  window.getSelection().removeAllRanges();
+  window.getSelection().addRange(range);
   message("Page " + notebook.pages.length + " added");
+}
+
+function animateNewPage(paper, origin) {
+  const root = document.scrollingElement;
+  const target = paper.getBoundingClientRect();
+  const startScroll = root.scrollTop;
+  const margin = parseFloat(getComputedStyle(paper).scrollMarginTop) || 76;
+  const endScroll = Math.min(root.scrollHeight - root.clientHeight,
+    Math.max(0, startScroll + target.top - margin));
+  const endTop = target.top + startScroll - endScroll;
+  const start = origin || {
+    left: target.left + target.width * .24,
+    top: innerHeight - 40,
+    width: target.width * .52
+  };
+  const layer = node("div", "sheet-arrival");
+  layer.setAttribute("aria-hidden", "true");
+  Object.assign(layer.style, {
+    left: target.left + "px", top: endTop + "px",
+    width: target.width + "px", height: target.height + "px"
+  });
+  document.body.append(layer);
+  paper.style.opacity = "0";
+  const jump = (x, y, scale) => "translate(" + x + "px," + y + "px) scale(" + scale + ")";
+  const scale = Math.min(1, start.width / target.width);
+  const duration = 440;
+  const motion = layer.animate([
+    { transform: jump(start.left - target.left, start.top - endTop, scale), opacity: .62, borderRadius: "14px" },
+    { transform: jump(-target.width * .007, -9, 1.014), opacity: 1, borderRadius: "4px", offset: .76 },
+    { transform: jump(target.width * .002, 3, .996), opacity: 1, borderRadius: "1px", offset: .9 },
+    { transform: "none", opacity: 1, borderRadius: "0" }
+  ], { duration, easing: "cubic-bezier(.2,.66,.35,1)", fill: "both" });
+  let frame;
+  const began = performance.now();
+  finishPageArrival = (land = true) => {
+    finishPageArrival = null;
+    cancelAnimationFrame(frame);
+    motion.onfinish = null;
+    motion.cancel();
+    layer.remove();
+    paper.style.opacity = "";
+    if (land) window.scrollTo({ top: endScroll, behavior: "instant" });
+  };
+  function follow(now) {
+    const progress = Math.min(1, (now - began) / duration);
+    const position = 1 - (1 - progress) ** 3;
+    if (progress === 1) { finishPageArrival?.(); return; }
+    window.scrollTo({ top: startScroll + (endScroll - startScroll) * position, behavior: "instant" });
+    frame = requestAnimationFrame(follow);
+  }
+  motion.onfinish = () => finishPageArrival?.();
+  frame = requestAnimationFrame(follow);
 }
 
 function bridge(action, data = {}) {
@@ -101,6 +167,11 @@ function message(text, persistent = false) {
   clearTimeout(timer);
   status.textContent = text;
   status.hidden = false;
+  if (!reducedMotion()) {
+    status.getAnimations().forEach(animation => animation.cancel());
+    status.animate([{opacity: 0, translate: "0 4px"}, {opacity: 1, translate: "0 0"}],
+      {duration: 160, easing: "ease-out"});
+  }
   if (!persistent) timer = setTimeout(() => { status.hidden = true; }, 3200);
 }
 function save(confirm = false) {
@@ -120,18 +191,6 @@ function button(label, click, className = "") {
   const el = node("button", className, label);
   el.type = "button";
   el.addEventListener("click", click);
-  return el;
-}
-function select(label, options, value, change) {
-  const el = node("select");
-  el.setAttribute("aria-label", label);
-  for (const [key, name] of options) {
-    const option = node("option", "", name);
-    option.value = key;
-    el.append(option);
-  }
-  el.value = value;
-  el.onchange = () => change(el.value);
   return el;
 }
 function confirmNotebookDeletion(notebook, trigger) {
@@ -164,15 +223,21 @@ function confirmNotebookDeletion(notebook, trigger) {
   cancel.focus();
 }
 function go(notebook, destination = null, anchor = null, confirmSave = false) {
-  const rebuild = state.selected !== notebook.id || !sheetElement(destination);
+  const switching = state.selected !== notebook.id;
+  const rebuild = switching || !sheetElement(destination);
+  finishPageArrival?.(false);
   notebook.current = destination;
   state.selected = notebook.id;
   const saved = save(confirmSave);
   if (rebuild) render();
   else viewer?.refresh();
   const target = anchor ? document.getElementById(anchor) : sheetElement(destination);
-  if (rebuild || !anchor) target?.scrollIntoView({ behavior: "instant", block: "start", inline: "nearest" });
-  else target?.scrollIntoView({ behavior: reducedMotion() ? "instant" : "smooth", block: "center", inline: "nearest" });
+  target?.scrollIntoView({
+    behavior: rebuild || reducedMotion() ? "instant" : "smooth",
+    block: anchor ? "center" : "start",
+    inline: "nearest"
+  });
+  if (switching) revealView(target);
   return saved;
 }
 function promptNewNotebook(trigger = document.activeElement) {
@@ -216,11 +281,19 @@ function promptNewNotebook(trigger = document.activeElement) {
   name.focus();
 }
 function showShelf() {
+  const selected = state.selected;
   state.selected = null;
   save();
   render();
+  window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  const library = main.querySelector(".library");
+  for (const tile of library.querySelectorAll(".book")) {
+    if (tile.dataset.notebook === selected) tile.focus({preventScroll: true});
+  }
+  revealView(library, -1);
 }
 function render() {
+  finishPageArrival?.(false);
   if (voice) closeVoice(true);
   viewer?.controller.abort();
   viewer = null;
@@ -251,6 +324,7 @@ function render() {
     for (const item of state.books) {
       const slot = node("div", "book-slot");
       const tile = button("", () => go(item, item.current), "book leather");
+      tile.dataset.notebook = item.id;
       tile.append(node("span", "pressed-title", bookTitle(item)));
       tile.append(node("small", "", item.pages.length + (item.pages.length === 1 ? " page" : " pages")));
       const remove = button("×", () => confirmNotebookDeletion(item, remove), "delete-notebook");
@@ -316,12 +390,12 @@ function render() {
   dictate.setAttribute("aria-pressed", "false");
   dictate.addEventListener("mousedown", event => event.preventDefault());
   actions.append(dictate, menu);
-  mountPageNavigation(notebook, pageTools, numbers);
+  mountPageNavigation(notebook, pageTools, numbers, refreshContents);
   mountZoom(notebook, actions);
-  mountPagePull(notebook);
+  mountPagePull(notebook, refreshContents);
 }
 
-function mountPageNavigation(notebook, tools, numbers) {
+function mountPageNavigation(notebook, tools, numbers, refreshContents) {
   const controller = new AbortController();
   let frame = 0;
   const index = () => notebook.pages.findIndex(page => page.id === notebook.current);
@@ -330,54 +404,80 @@ function mountPageNavigation(notebook, tools, numbers) {
   prev.setAttribute("aria-label", "Previous page");
   next.setAttribute("aria-label", "Next page");
   const counter = node("span");
-  const orientation = select("Orientation", [["portrait", "Portrait"], ["landscape", "Landscape"]], "portrait", value => {
-    const sheet = notebook.pages[index()];
-    if (!sheet) return;
-    sheetEditors.get(sheet.id)?.checkpoint();
-    sheet.position = value;
-    sheetElement(sheet.id).classList.toggle("landscape", value === "landscape");
-    window.dispatchEvent(new Event("resize"));
-    scheduleFlow(sheet);
-    save();
-  });
-  const ruling = select("Paper", [["blank", "Blank"], ["lines", "Lines"], ["grid", "Grid"]], "blank", value => {
-    const sheet = notebook.pages[index()];
-    if (!sheet) return;
-    sheetEditors.get(sheet.id)?.checkpoint();
-    sheet.paper = value;
-    const paper = sheetElement(sheet.id);
-    paper.classList.remove("blank", "lines", "grid");
-    paper.classList.add(value);
-    save();
-  });
   counter.className = "page-counter";
   const navigation = node("div", "page-stepper");
   navigation.append(prev, counter, next);
-  const settings = node("details");
-  settings.append(node("summary", "", "Paper"));
-  const settingsMenu = node("div", "menu paper-menu");
-  for (const [title, control] of [["Orientation", orientation], ["Ruling", ruling]]) {
-    const label = node("label", "", title);
-    label.append(control);
-    settingsMenu.append(label);
+  const panel = node("div", "paper-panel");
+  panel.id = "paper-options";
+  panel.setAttribute("popover", "auto");
+  panel.setAttribute("role", "group");
+  panel.setAttribute("aria-label", "Paper settings");
+  const settings = node("button", "paper-toggle", "Paper");
+  settings.type = "button";
+  settings.setAttribute("popovertarget", panel.id);
+  const orientation = paperChoices("Orientation", [["portrait", "Portrait"], ["landscape", "Landscape"]], value => {
+    const sheet = notebook.pages[index()];
+    if (!sheet || sheet.position === value) return;
+    sheetEditors.get(sheet.id)?.checkpoint();
+    sheet.position = value;
+    const paper = sheetElement(sheet.id);
+    paper.classList.toggle("landscape", value === "landscape");
+    window.dispatchEvent(new Event("resize"));
+    revealView(paper);
+    scheduleFlow(sheet);
+    refresh();
+    save();
+  });
+  const ruling = paperChoices("Ruling", [["blank", "Blank"], ["lines", "Lined"], ["grid", "Grid"]], value => {
+    const sheet = notebook.pages[index()];
+    if (!sheet || sheet.paper === value) return;
+    sheetEditors.get(sheet.id)?.checkpoint();
+    sheetElement(sheet.id).classList.replace(sheet.paper, value);
+    sheet.paper = value;
+    refresh();
+    save();
+  });
+  panel.append(orientation.group, ruling.group, numbers);
+  function placePanel() {
+    const anchor = settings.getBoundingClientRect();
+    panel.style.left = Math.max(10, Math.min(innerWidth - panel.offsetWidth - 10,
+      anchor.left + (anchor.width - panel.offsetWidth) / 2)) + "px";
+    panel.style.top = anchor.bottom + 8 + "px";
   }
-  settingsMenu.append(numbers);
-  settings.append(settingsMenu);
-  tools.append(navigation, button("+ Page", () => addPage(notebook)), settings);
+  panel.addEventListener("toggle", () => {
+    if (panel.matches(":popover-open")) placePanel();
+  });
+  panel.addEventListener("beforetoggle", event => {
+    settings.setAttribute("aria-expanded", String(event.newState === "open"));
+    if (event.newState === "open") {
+      const anchor = settings.getBoundingClientRect();
+      panel.style.left = Math.max(10, Math.min(innerWidth - 274, anchor.left + anchor.width / 2 - 132)) + "px";
+      panel.style.top = anchor.bottom + 8 + "px";
+    }
+  });
+  settings.setAttribute("aria-expanded", "false");
+  window.addEventListener("resize", () => {
+    if (panel.matches(":popover-open")) placePanel();
+  }, {signal: controller.signal});
+  const add = button("", () => addPage(notebook, refreshContents), "add-page");
+  add.append(node("span", "add-page-icon", "+"), document.createTextNode("Page"));
+  add.setAttribute("aria-label", "Add page");
+  tools.append(navigation, add, settings, panel);
   function refresh() {
     const position = index(), sheet = notebook.pages[position];
     prev.disabled = !sheet;
     next.disabled = position >= notebook.pages.length - 1;
     counter.textContent = sheet ? (position + 1) + " / " + notebook.pages.length
       : "Cover · " + notebook.pages.length + (notebook.pages.length === 1 ? " page" : " pages");
-    orientation.disabled = ruling.disabled = !sheet;
-    if (sheet) { orientation.value = sheet.position; ruling.value = sheet.paper; }
+    orientation.update(sheet?.position);
+    ruling.update(sheet?.paper);
   }
 
   window.addEventListener("scroll", () => {
-    if (frame) return;
+    if (frame || finishPageArrival) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
+      if (finishPageArrival) return;
       const guide = bar.getBoundingClientRect().bottom + 30;
       const visible = [...main.querySelectorAll(".paper")].find(paper => paper.getBoundingClientRect().bottom > guide);
       const id = visible?.dataset.page || null;
@@ -387,6 +487,27 @@ function mountPageNavigation(notebook, tools, numbers) {
   controller.signal.addEventListener("abort", () => cancelAnimationFrame(frame), { once: true });
   viewer = { controller, refresh };
   refresh();
+}
+
+function paperChoices(label, choices, change) {
+  const group = node("div", "paper-setting");
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", label);
+  group.append(node("div", "paper-label", label));
+  const row = node("div", "paper-choices");
+  const controls = choices.map(([value, name]) => {
+    const control = button(name, () => change(value), "paper-choice");
+    control.dataset.style = value;
+    row.append(control);
+    return [value, control];
+  });
+  group.append(row);
+  return { group, update: selected => {
+    for (const [value, control] of controls) {
+      control.disabled = !selected;
+      control.setAttribute("aria-pressed", String(value === selected));
+    }
+  } };
 }
 
 function mountZoom(notebook, actions) {
@@ -543,7 +664,7 @@ function renderCover(notebook, currentTitle) {
   return fillContents;
 }
 
-function mountPagePull(notebook) {
+function mountPagePull(notebook, refreshContents) {
   pagePull = new AbortController();
   const { signal } = pagePull;
   const pull = node("div", "page-pull");
@@ -557,19 +678,23 @@ function mountPagePull(notebook) {
     return root.scrollHeight - root.clientHeight - root.scrollTop <= 3;
   };
   function update(delta) {
-    if (committed || !atBottom()) return;
-    distance = Math.min(340, Math.max(0, distance + delta));
-    const progress = distance / 340;
+    if (committed || finishPageArrival || !atBottom()) return;
+    distance = Math.min(260, Math.max(0, distance + delta));
+    const progress = distance / 260;
     pull.style.setProperty("--pull", String(progress));
     clearTimeout(idle);
-    if (distance >= 340) {
+    if (distance >= 260) {
       committed = true;
-      idle = setTimeout(() => addPage(notebook, preview.getBoundingClientRect()), 700);
+      idle = setTimeout(() => {
+        const bounds = preview.getBoundingClientRect();
+        addPage(notebook, refreshContents, bounds);
+        reset();
+      }, 160);
     } else {
       idle = setTimeout(() => {
         distance = 0;
         pull.style.setProperty("--pull", "0");
-      }, 1600);
+      }, 460);
     }
   }
   function reset() {
@@ -579,7 +704,11 @@ function mountPagePull(notebook) {
     pull.style.setProperty("--pull", "0");
   }
   window.addEventListener("wheel", event => {
-    if (event.ctrlKey || event.metaKey) return;
+    if (event.ctrlKey || event.metaKey || finishPageArrival) return;
+    if (event.target instanceof Element) {
+      const panel = event.target.closest(".cell, .toc, .paper-panel");
+      if (panel && panel.scrollHeight > panel.clientHeight) return;
+    }
     if (event.deltaY < -8) { reset(); return; }
     if (event.deltaY > 0 && atBottom()) {
       update(Math.min(26, event.deltaY * (event.deltaMode === 1 ? 15 : 1)));
@@ -595,6 +724,8 @@ function mountPagePull(notebook) {
     touchY = y;
   }, { passive: true, signal });
   window.addEventListener("scroll", () => { if (!atBottom()) reset(); }, { passive: true, signal });
+  window.addEventListener("pointerdown", () => finishPageArrival?.(false), {passive: true, signal});
+  window.addEventListener("keydown", () => finishPageArrival?.(), {signal, capture: true});
   window.addEventListener("keydown", event => { if (event.key === "Escape" && distance) reset(); }, { signal });
   signal.addEventListener("abort", () => clearTimeout(idle), { once: true });
 }

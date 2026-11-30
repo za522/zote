@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.6
+
+- Grow a translucent sheet during an overscroll pull and settle the new page into place with a short bounce. The Add Page button uses the same arrival animation.
+- Animate navigation between the shelf and notebook, with spring feedback on buttons and a reduced-motion mode.
+- Keep ink dots in their assigned colours when selected. Replace the Paper dropdowns with a compact panel for orientation, ruling, and page numbers.
+
 ## 0.3.5
 
 - Added sticky writing ink for paragraphs and headings, a pressed swatch, green ink, and double-key shortcuts for all four colours.
