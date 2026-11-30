@@ -116,6 +116,8 @@ function animateNewPage(paper, origin) {
     left: target.left + "px", top: endTop + "px",
     width: target.width + "px", height: target.height + "px"
   });
+  const plus = node("span", "pull-plus", "+");
+  layer.append(plus);
   document.body.append(layer);
   paper.style.opacity = "0";
   const jump = (x, y, scale) => "translate(" + x + "px," + y + "px) scale(" + scale + ")";
@@ -127,6 +129,12 @@ function animateNewPage(paper, origin) {
     { transform: jump(target.width * .002, 3, .996), opacity: 1, borderRadius: "1px", offset: .9 },
     { transform: "none", opacity: 1, borderRadius: "0" }
   ], { duration, easing: "cubic-bezier(.2,.66,.35,1)", fill: "both" });
+  plus.animate([
+    { opacity: start.opacity ?? .44, transform: "scale(" + (start.plusScale ?? .76) + ")" },
+    { opacity: 1, transform: "scale(1.12)", offset: .59 },
+    { opacity: 0, transform: "scale(1)", offset: .94 },
+    { opacity: 0, transform: "scale(1)" }
+  ], { duration, fill: "both" });
   let frame;
   const began = performance.now();
   finishPageArrival = (land = true) => {
@@ -409,12 +417,12 @@ function mountPageNavigation(notebook, tools, numbers, refreshContents) {
   navigation.append(prev, counter, next);
   const panel = node("div", "paper-panel");
   panel.id = "paper-options";
-  panel.setAttribute("popover", "auto");
+  panel.hidden = true;
   panel.setAttribute("role", "group");
   panel.setAttribute("aria-label", "Paper settings");
   const settings = node("button", "paper-toggle", "Paper");
   settings.type = "button";
-  settings.setAttribute("popovertarget", panel.id);
+  settings.setAttribute("aria-controls", panel.id);
   const orientation = paperChoices("Orientation", [["portrait", "Portrait"], ["landscape", "Landscape"]], value => {
     const sheet = notebook.pages[index()];
     if (!sheet || sheet.position === value) return;
@@ -440,25 +448,32 @@ function mountPageNavigation(notebook, tools, numbers, refreshContents) {
   panel.append(orientation.group, ruling.group, numbers);
   function placePanel() {
     const anchor = settings.getBoundingClientRect();
-    panel.style.left = Math.max(10, Math.min(innerWidth - panel.offsetWidth - 10,
-      anchor.left + (anchor.width - panel.offsetWidth) / 2)) + "px";
+    const width = panel.offsetWidth;
+    panel.style.left = Math.max(10, Math.min(innerWidth - width - 10,
+      anchor.left + (anchor.width - width) / 2)) + "px";
     panel.style.top = anchor.bottom + 8 + "px";
   }
-  panel.addEventListener("toggle", () => {
-    if (panel.matches(":popover-open")) placePanel();
-  });
-  panel.addEventListener("beforetoggle", event => {
-    settings.setAttribute("aria-expanded", String(event.newState === "open"));
-    if (event.newState === "open") {
-      const anchor = settings.getBoundingClientRect();
-      panel.style.left = Math.max(10, Math.min(innerWidth - 274, anchor.left + anchor.width / 2 - 132)) + "px";
-      panel.style.top = anchor.bottom + 8 + "px";
+  function showPanel(open) {
+    panel.hidden = !open;
+    settings.setAttribute("aria-expanded", String(open));
+    if (open) placePanel();
+  }
+  const { signal } = controller;
+  showPanel(false);
+  settings.addEventListener("click", () => showPanel(panel.hidden), { signal });
+  document.addEventListener("pointerdown", event => {
+    if (!panel.hidden && !panel.contains(event.target) && !settings.contains(event.target)) showPanel(false);
+  }, { signal });
+  window.addEventListener("keydown", event => {
+    if (!panel.hidden && event.key === "Escape") {
+      event.preventDefault();
+      showPanel(false);
+      settings.focus({ preventScroll: true });
     }
-  });
-  settings.setAttribute("aria-expanded", "false");
+  }, { signal });
   window.addEventListener("resize", () => {
-    if (panel.matches(":popover-open")) placePanel();
-  }, {signal: controller.signal});
+    if (!panel.hidden) placePanel();
+  }, { signal });
   const add = button("", () => addPage(notebook, refreshContents), "add-page");
   add.append(node("span", "add-page-icon", "+"), document.createTextNode("Page"));
   add.setAttribute("aria-label", "Add page");
@@ -474,6 +489,7 @@ function mountPageNavigation(notebook, tools, numbers, refreshContents) {
   }
 
   window.addEventListener("scroll", () => {
+    if (!panel.hidden) showPanel(false);
     if (frame || finishPageArrival) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
@@ -670,64 +686,80 @@ function mountPagePull(notebook, refreshContents) {
   const pull = node("div", "page-pull");
   pull.setAttribute("aria-hidden", "true");
   const preview = node("div", "page-preview");
+  preview.append(node("span", "pull-plus", "+"));
   pull.append(preview);
   main.append(pull);
-  let distance = 0, committed = false, idle, touchY = null;
+
+  const requiredPull = 400;
+  const reverseTolerance = 52;
+  let distance = 0, reverse = 0, touchY = null;
   const atBottom = () => {
     const root = document.scrollingElement;
-    return root.scrollHeight - root.clientHeight - root.scrollTop <= 3;
+    return root.scrollHeight - root.clientHeight - root.scrollTop <= 2;
   };
-  function update(delta) {
-    if (committed || finishPageArrival || !atBottom()) return;
-    distance = Math.min(260, Math.max(0, distance + delta));
-    const progress = distance / 260;
-    pull.style.setProperty("--pull", String(progress));
-    clearTimeout(idle);
-    if (distance >= 260) {
-      committed = true;
-      idle = setTimeout(() => {
-        const bounds = preview.getBoundingClientRect();
-        addPage(notebook, refreshContents, bounds);
-        reset();
-      }, 160);
-    } else {
-      idle = setTimeout(() => {
-        distance = 0;
-        pull.style.setProperty("--pull", "0");
-      }, 460);
-    }
-  }
   function reset() {
-    clearTimeout(idle);
     distance = 0;
-    committed = false;
+    reverse = 0;
     pull.style.setProperty("--pull", "0");
   }
+  function update(delta, event) {
+    if (!atBottom() || !delta || finishPageArrival) return;
+    if (delta < 0) {
+      if (!distance) return;
+      reverse += -delta;
+      if (reverse >= reverseTolerance) { reset(); return; }
+      if (event.cancelable) event.preventDefault();
+      return;
+    }
+    if (event.cancelable) event.preventDefault();
+    reverse = 0;
+    distance = Math.min(requiredPull, distance + Math.min(22, delta));
+    const progress = distance / requiredPull;
+    pull.style.setProperty("--pull", String(progress));
+    if (distance < requiredPull) return;
+
+    const bounds = preview.getBoundingClientRect();
+    addPage(notebook, refreshContents, {
+      left: bounds.left, top: bounds.top, width: bounds.width,
+      opacity: .9, plusScale: 1
+    });
+    reset();
+  }
   window.addEventListener("wheel", event => {
-    if (event.ctrlKey || event.metaKey || finishPageArrival) return;
+    if (event.ctrlKey || event.metaKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
     if (event.target instanceof Element) {
-      const panel = event.target.closest(".cell, .toc, .paper-panel");
-      if (panel && panel.scrollHeight > panel.clientHeight) return;
+      const inner = event.target.closest(".cell, .toc, .paper-panel, textarea, .voice-preview");
+      if (inner && inner.scrollHeight > inner.clientHeight) return;
     }
-    if (event.deltaY < -8) { reset(); return; }
-    if (event.deltaY > 0 && atBottom()) {
-      update(Math.min(26, event.deltaY * (event.deltaMode === 1 ? 15 : 1)));
+    if (finishPageArrival) {
+      if (event.cancelable) event.preventDefault();
+      return;
     }
-  }, { passive: true, signal });
+    const unit = event.deltaMode === 1 ? 15 : event.deltaMode === 2 ? innerHeight : 1;
+    update(event.deltaY * unit, event);
+  }, { passive: false, signal });
   window.addEventListener("touchstart", event => {
-    touchY = atBottom() && event.touches.length === 1 ? event.touches[0].clientY : null;
+    touchY = event.touches.length === 1 ? event.touches[0].clientY : null;
   }, { passive: true, signal });
   window.addEventListener("touchmove", event => {
-    if (!atBottom() || event.touches.length !== 1) { touchY = null; return; }
+    if (event.touches.length !== 1) { touchY = null; return; }
     const y = event.touches[0].clientY;
-    if (touchY !== null) update(touchY - y);
+    const delta = touchY === null ? 0 : touchY - y;
     touchY = y;
+    if (finishPageArrival) {
+      if (event.cancelable) event.preventDefault();
+      return;
+    }
+    update(delta, event);
+  }, { passive: false, signal });
+  window.addEventListener("touchend", () => { touchY = null; }, { signal });
+  window.addEventListener("touchcancel", () => { touchY = null; }, { signal });
+  window.addEventListener("scroll", () => {
+    if (!atBottom()) reset();
   }, { passive: true, signal });
-  window.addEventListener("scroll", () => { if (!atBottom()) reset(); }, { passive: true, signal });
-  window.addEventListener("pointerdown", () => finishPageArrival?.(false), {passive: true, signal});
-  window.addEventListener("keydown", () => finishPageArrival?.(), {signal, capture: true});
-  window.addEventListener("keydown", event => { if (event.key === "Escape" && distance) reset(); }, { signal });
-  signal.addEventListener("abort", () => clearTimeout(idle), { once: true });
+  window.addEventListener("keydown", event => {
+    if (event.key === "Escape" && distance) reset();
+  }, { signal });
 }
 function focusEnd(el, atStart = false) {
   if (el.tagName === "SECTION") el = el.querySelector("math-field:not([hidden])") || el.querySelector("textarea") || el;

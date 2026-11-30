@@ -6,3 +6,5 @@ notebooks.json
 *.gguf
 .env
 .env.*
+
+local-build/

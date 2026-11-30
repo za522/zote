@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.7
+
+- Require a deliberate pull after the notebook reaches the bottom. Hold the preview through pauses and small reversals, and grow a plus during the sheet reveal.
+- Open Paper settings only from the toolbar. Dismiss the panel when scrolling the notebook, clicking outside, or pressing Escape.
+- Use a softer, high-resolution leather grain on the shelf and notebook covers.
+- Add one-time launcher linking so subsequent releases can be built in the writable project folder.
+
 ## 0.3.6
 
 - Grow a translucent sheet during an overscroll pull and settle the new page into place with a short bounce. The Add Page button uses the same arrival animation.

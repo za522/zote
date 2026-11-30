@@ -25,3 +25,10 @@ Update this file with every completed change and commit it with the source. Push
 - Add shelf and notebook transitions and spring feedback on controls. Reduced Motion skips the moving transitions.
 - Give every ink swatch a dedicated colour dot. Replace the Paper dropdowns with an anchored panel showing orientation, ruling, and page numbering together.
 - Verified the page creation and Reduced Motion paths, ink palette, and Paper control state with background checks. The saved notebook was compared with the pre-upgrade backup without editing the user's library. The existing native executable was reused in the signed, staged 0.3.6 build. Interactive checks and installation in Applications remain pending. The GitHub host could not be resolved from this session.
+
+## 0.3.7 · 1 December 2026
+
+- Keep normal scrolling separate from page creation. Once the notebook reaches the bottom, extra scroll input builds the preview toward a 400-pixel threshold. Pauses and small reversals hold progress. A deliberate reverse or Escape cancels the pull. The plus grows with the preview and fades into the committed sheet.
+- Keep Paper hidden until its button opens the panel. Close it on notebook scroll, outside click, or Escape. The shelf and covers use a softer, higher-resolution leather grain.
+- Stage the release with strict signature verification before placing it at `local-build/Zote.app`, then verify the signed contents again. macOS adds Finder package metadata in the workspace. The one-time launcher setup backs up the installed bundle and saved notebook library and redirects the existing launcher to the writable build.
+- Background checks passed for bottom gating, pull threshold, preview retention and cancellation, arrival scroll handling, and Paper visibility. Interactive motion and texture appearance were not evaluated on the running app. This session cannot write to Applications. GitHub publication remains blocked because the shell cannot resolve github.com.
