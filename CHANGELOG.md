@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.9
+
+- Refine the leather on the shelf and covers with a fine 2048-pixel texture, subdued lighting, a subtle inset edge and clearer lettering.
+
 ## 0.3.8
 
 - Restore the dark leather background on the notebook cover by applying the white paper background only to writing sheets.

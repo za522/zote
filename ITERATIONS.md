@@ -37,3 +37,8 @@ Update this file with every completed change and commit it with the source. Push
 
 - Apply the paper background only to writing sheets. The generic paper shorthand had reset the cover's leather image and brown fallback, leaving pale type on white.
 - Checked the cover and sheet selectors, verified the JPEG and signed bundle, and confirmed the existing Desktop launcher resolves to 0.3.8 with the corrected stylesheet. The running app was left open. GitHub remains unreachable from this session.
+
+## 0.3.9 · 1 December 2026
+
+- Replace the shelf and cover texture with a finer, low-contrast 2048 × 2048 grain at 2× density. Soften the lighting and title shadow, and replace dashed edging with a quiet inset border.
+- Reviewed the resized texture, verified the bundled assets and signed build, and confirmed the Desktop launcher resolves to 0.3.9. The running app was left open. GitHub remains unreachable from this session.
