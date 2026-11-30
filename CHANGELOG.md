@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.10
+
+- Require a longer, continuous trackpad pull after reaching the bottom. Pause while holding to keep the preview. Release before the threshold to dismiss it immediately, and ignore momentum.
+- Add a Pages sidebar with thumbnails, smooth navigation, Shift-click ranges, batch deletion with Undo, and drag reordering.
+- Keep the toolbar and sidebar at a fixed scale while zooming. Give the cover lettering a pressed-in finish.
+
 ## 0.3.9
 
 - Refine the leather on the shelf and covers with a fine 2048-pixel texture, subdued lighting, a subtle inset edge and clearer lettering.

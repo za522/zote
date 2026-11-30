@@ -141,6 +141,8 @@ final class NotesApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
     private var searchText = ""
     private var notebookFileType: UTType { UTType(filenameExtension: "zote") ?? .data }
     private var functionKeyMonitor: Any?
+    private var pullMonitor: Any?
+    private var trackpadScrolling = false
     private let dictation = DictationCapture()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -163,6 +165,15 @@ final class NotesApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
                 if !pressed || event.modifierFlags.intersection([.command, .control, .shift, .option]).isEmpty {
                     self?.call("voiceFn", [pressed])
                 }
+            }
+            return event
+        }
+        pullMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            guard let self = self, event.window === self.window else { return event }
+            if !event.momentumPhase.isEmpty || event.phase.contains(.ended) || event.phase.contains(.cancelled) {
+                self.setTrackpadScrolling(false)
+            } else if event.phase.contains(.began) || event.phase.contains(.changed) {
+                self.setTrackpadScrolling(true)
             }
             return event
         }
@@ -306,7 +317,15 @@ final class NotesApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
-    func applicationDidResignActive(_ notification: Notification) { call("voiceReleased", []) }
+    func applicationDidResignActive(_ notification: Notification) {
+        setTrackpadScrolling(false)
+        call("voiceReleased", [])
+    }
+    private func setTrackpadScrolling(_ active: Bool) {
+        guard active != trackpadScrolling else { return }
+        trackpadScrolling = active
+        if editorReady { call("pagePullPhase", [active]) }
+    }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         dictation.shutdown { sender.reply(toApplicationShouldTerminate: true) }
         return .terminateLater

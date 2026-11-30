@@ -1,6 +1,7 @@
 "use strict";
 const bar = document.querySelector("#bar"), main = document.querySelector("#main");
 const status = document.querySelector("#status");
+const desk = document.querySelector("#desk"), sidebar = document.querySelector("#page-sidebar");
 const formatBar = document.querySelector("#format-bar");
 const native = window.webkit?.messageHandlers?.notes;
 const requests = new Map();
@@ -14,6 +15,15 @@ const visibleHistories = new Map();
 const dictationTargets = new Map();
 let voice = null;
 const notebookHistories = new Map();
+const notebookHistoryActions = new Map();
+let trackpadPull = false;
+window.pagePullPhase = active => {
+  trackpadPull = active;
+  if (!active) desk.dispatchEvent(new Event("pullrelease"));
+};
+new ResizeObserver(() => {
+  document.body.style.setProperty("--toolbar-height", bar.offsetHeight + "px");
+}).observe(bar);
 const sheetEditors = new Map();
 const runningCells = new Set();
 const dirtySheets = new Set();
@@ -34,8 +44,8 @@ const sheetElement = id => document.getElementById("sheet-" + (id || "cover"));
 function activeEditHistory() {
   const editor = document.activeElement;
   const paper = editor?.closest(".paper");
-  if (!paper && (editor?.matches("input, textarea") || document.querySelector("dialog[open]"))) return;
-  return visibleHistories.get(paper?.id || sheetElement(activeBook()?.current)?.id);
+  if (document.querySelector("dialog[open]") || (!paper?.dataset.page && editor?.matches("input, textarea"))) return;
+  return visibleHistories.get(paper?.id) || notebookHistoryActions.get(activeBook()?.id);
 }
 const numbered = notebook => notebook.pageNumbers !== false;
 
@@ -98,12 +108,12 @@ function addPage(notebook, refreshContents, origin) {
 }
 
 function animateNewPage(paper, origin) {
-  const root = document.scrollingElement;
+  const root = desk;
   const target = paper.getBoundingClientRect();
   const startScroll = root.scrollTop;
-  const margin = parseFloat(getComputedStyle(paper).scrollMarginTop) || 76;
+  const margin = parseFloat(getComputedStyle(paper).scrollMarginTop) || 24;
   const endScroll = Math.min(root.scrollHeight - root.clientHeight,
-    Math.max(0, startScroll + target.top - margin));
+    Math.max(0, startScroll + target.top - root.getBoundingClientRect().top - margin));
   const endTop = target.top + startScroll - endScroll;
   const start = origin || {
     left: target.left + target.width * .24,
@@ -144,13 +154,13 @@ function animateNewPage(paper, origin) {
     motion.cancel();
     layer.remove();
     paper.style.opacity = "";
-    if (land) window.scrollTo({ top: endScroll, behavior: "instant" });
+    if (land) desk.scrollTo({ top: endScroll, behavior: "instant" });
   };
   function follow(now) {
     const progress = Math.min(1, (now - began) / duration);
     const position = 1 - (1 - progress) ** 3;
     if (progress === 1) { finishPageArrival?.(); return; }
-    window.scrollTo({ top: startScroll + (endScroll - startScroll) * position, behavior: "instant" });
+    desk.scrollTo({ top: startScroll + (endScroll - startScroll) * position, behavior: "instant" });
     frame = requestAnimationFrame(follow);
   }
   motion.onfinish = () => finishPageArrival?.();
@@ -293,7 +303,7 @@ function showShelf() {
   state.selected = null;
   save();
   render();
-  window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  desk.scrollTo({ top: 0, left: 0, behavior: "instant" });
   const library = main.querySelector(".library");
   for (const tile of library.querySelectorAll(".book")) {
     if (tile.dataset.notebook === selected) tile.focus({preventScroll: true});
@@ -318,6 +328,8 @@ function render() {
   main.style.minWidth = "";
   bar.replaceChildren();
   main.replaceChildren();
+  sidebar.replaceChildren();
+  sidebar.hidden = true;
   const notebook = activeBook();
   formatBar.hidden = !notebook;
   native?.postMessage({ action: "menuState", notebook: notebook?.id ?? "" });
@@ -399,6 +411,7 @@ function render() {
   dictate.addEventListener("mousedown", event => event.preventDefault());
   actions.append(dictate, menu);
   mountPageNavigation(notebook, pageTools, numbers, refreshContents);
+  viewer.thumbnails = mountThumbnails(notebook, notebookTools, refreshContents, viewer.controller.signal);
   mountZoom(notebook, actions);
   mountPagePull(notebook, refreshContents);
 }
@@ -486,15 +499,16 @@ function mountPageNavigation(notebook, tools, numbers, refreshContents) {
       : "Cover · " + notebook.pages.length + (notebook.pages.length === 1 ? " page" : " pages");
     orientation.update(sheet?.position);
     ruling.update(sheet?.paper);
+    viewer?.thumbnails?.refresh();
   }
 
-  window.addEventListener("scroll", () => {
+  desk.addEventListener("scroll", () => {
     if (!panel.hidden) showPanel(false);
     if (frame || finishPageArrival) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
       if (finishPageArrival) return;
-      const guide = bar.getBoundingClientRect().bottom + 30;
+      const guide = desk.getBoundingClientRect().top + 32;
       const visible = [...main.querySelectorAll(".paper")].find(paper => paper.getBoundingClientRect().bottom > guide);
       const id = visible?.dataset.page || null;
       if (notebook.current !== id) { notebook.current = id; refresh(); save(); }
@@ -530,7 +544,7 @@ function mountZoom(notebook, actions) {
   zoomControls = new AbortController();
   const { signal } = zoomControls;
   const papers = () => [...main.querySelectorAll(".paper")];
-  const root = document.scrollingElement;
+  const root = desk;
   const group = node("div", "zoom-control");
   group.setAttribute("role", "group");
   group.setAttribute("aria-label", "Page zoom");
@@ -562,12 +576,15 @@ function mountZoom(notebook, actions) {
     level = !glide || Math.abs(delta) < 0.003 ? target : level + delta * 0.38;
     layout(level);
     const after = paper.getBoundingClientRect();
-    window.scrollBy({ left: after.left + x * level - anchor.x, top: after.top + y * level - anchor.y, behavior: "instant" });
+    desk.scrollBy({ left: after.left + x * level - anchor.x, top: after.top + y * level - anchor.y, behavior: "instant" });
     if (level !== target) raf = requestAnimationFrame(frame);
   }
   function requestZoom(value, point, animate = false) {
     target = Math.min(2.5, Math.max(0.5, value));
-    anchor = point || { x: innerWidth / 2, y: innerHeight / 2 };
+    const viewport = desk.getBoundingClientRect();
+    anchor = point && point.x >= viewport.left && point.x <= viewport.right &&
+      point.y >= viewport.top && point.y <= viewport.bottom ? point
+      : { x: viewport.left + viewport.width / 2, y: viewport.top + viewport.height / 2 };
     glide = animate && !reducedMotion();
     notebook.zoom = target;
     clearTimeout(saveTimer);
@@ -580,7 +597,7 @@ function mountZoom(notebook, actions) {
   layout(level);
   main.addEventListener("pointermove", event => { lastPoint = { x: event.clientX, y: event.clientY }; }, { passive: true, signal });
   window.addEventListener("resize", () => layout(level), { signal });
-  window.addEventListener("wheel", event => {
+  desk.addEventListener("wheel", event => {
     if (!(event.ctrlKey || event.metaKey)) return;
     event.preventDefault();
     if (safariPinch !== undefined) return;
@@ -663,6 +680,7 @@ function renderCover(notebook, currentTitle) {
   function fillContents() {
     const entries = contentsFor(notebook);
     const signature = JSON.stringify([numbered(notebook), entries]);
+    viewer?.thumbnails?.refresh();
     if (signature === lastContents) return;
     lastContents = signature;
     contents.replaceChildren();
@@ -690,16 +708,19 @@ function mountPagePull(notebook, refreshContents) {
   pull.append(preview);
   main.append(pull);
 
-  const requiredPull = 400;
+  const requiredPull = 1050;
+  const minimumPullTime = 460;
   const reverseTolerance = 52;
-  let distance = 0, reverse = 0, touchY = null;
+  let distance = 0, reverse = 0, started = 0, touchY = null;
   const atBottom = () => {
-    const root = document.scrollingElement;
+    const root = desk;
     return root.scrollHeight - root.clientHeight - root.scrollTop <= 2;
   };
   function reset() {
     distance = 0;
     reverse = 0;
+    started = 0;
+    pull.classList.remove("pulling");
     pull.style.setProperty("--pull", "0");
   }
   function update(delta, event) {
@@ -713,10 +734,13 @@ function mountPagePull(notebook, refreshContents) {
     }
     if (event.cancelable) event.preventDefault();
     reverse = 0;
-    distance = Math.min(requiredPull, distance + Math.min(22, delta));
-    const progress = distance / requiredPull;
+    const now = performance.now();
+    if (!distance) started = now;
+    distance = Math.min(requiredPull, distance + Math.min(26, delta));
+    const progress = Math.min(distance / requiredPull, (now - started) / minimumPullTime);
+    pull.classList.add("pulling");
     pull.style.setProperty("--pull", String(progress));
-    if (distance < requiredPull) return;
+    if (progress < 1) return;
 
     const bounds = preview.getBoundingClientRect();
     addPage(notebook, refreshContents, {
@@ -725,8 +749,8 @@ function mountPagePull(notebook, refreshContents) {
     });
     reset();
   }
-  window.addEventListener("wheel", event => {
-    if (event.ctrlKey || event.metaKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+  desk.addEventListener("wheel", event => {
+    if (!trackpadPull || event.ctrlKey || event.metaKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
     if (event.target instanceof Element) {
       const inner = event.target.closest(".cell, .toc, .paper-panel, textarea, .voice-preview");
       if (inner && inner.scrollHeight > inner.clientHeight) return;
@@ -738,11 +762,12 @@ function mountPagePull(notebook, refreshContents) {
     const unit = event.deltaMode === 1 ? 15 : event.deltaMode === 2 ? innerHeight : 1;
     update(event.deltaY * unit, event);
   }, { passive: false, signal });
-  window.addEventListener("touchstart", event => {
+  desk.addEventListener("touchstart", event => {
+    reset();
     touchY = event.touches.length === 1 ? event.touches[0].clientY : null;
   }, { passive: true, signal });
-  window.addEventListener("touchmove", event => {
-    if (event.touches.length !== 1) { touchY = null; return; }
+  desk.addEventListener("touchmove", event => {
+    if (event.touches.length !== 1) { touchY = null; reset(); return; }
     const y = event.touches[0].clientY;
     const delta = touchY === null ? 0 : touchY - y;
     touchY = y;
@@ -752,9 +777,11 @@ function mountPagePull(notebook, refreshContents) {
     }
     update(delta, event);
   }, { passive: false, signal });
-  window.addEventListener("touchend", () => { touchY = null; }, { signal });
-  window.addEventListener("touchcancel", () => { touchY = null; }, { signal });
-  window.addEventListener("scroll", () => {
+  function releaseTouch() { touchY = null; reset(); }
+  desk.addEventListener("touchend", releaseTouch, { signal });
+  desk.addEventListener("touchcancel", releaseTouch, { signal });
+  desk.addEventListener("pullrelease", reset, { signal });
+  desk.addEventListener("scroll", () => {
     if (!atBottom()) reset();
   }, { passive: true, signal });
   window.addEventListener("keydown", event => {
@@ -978,10 +1005,12 @@ function renderSheet(notebook, sheet, refreshContents, pageNumber) {
     notebook.current = previous.current;
     history.group = null;
     render();
+    sheetElement(notebook.current)?.scrollIntoView({ block: "start", inline: "nearest", behavior: "instant" });
     restorePoint(previous.point);
     save();
   }
   visibleHistories.set(paper.id, moveHistory);
+  notebookHistoryActions.set(notebook.id, moveHistory);
   writing.addEventListener("beforeinput", event => {
     if (event.defaultPrevented) return;
     if (event.inputType === "historyUndo" || event.inputType === "historyRedo") {
@@ -1655,6 +1684,7 @@ function readNotebookCopy(raw) {
   const notebook = book(source.title);
   notebook.h2 = source.h2 === true;
   notebook.pageNumbers = source.pageNumbers !== false;
+  notebook.thumbnails = source.thumbnails === true;
   if (Number.isFinite(source.zoom)) notebook.zoom = Math.max(0.5, Math.min(source.zoom, 2.5));
   for (const sheet of source.pages) {
     if (typeof sheet?.id !== "string" || typeof sheet.title !== "string" ||

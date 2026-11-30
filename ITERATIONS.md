@@ -42,3 +42,10 @@ Update this file with every completed change and commit it with the source. Push
 
 - Replace the shelf and cover texture with a finer, low-contrast 2048 × 2048 grain at 2× density. Soften the lighting and title shadow, and replace dashed edging with a quiet inset border.
 - Reviewed the resized texture, verified the bundled assets and signed build, and confirmed the Desktop launcher resolves to 0.3.9. The running app was left open. GitHub remains unreachable from this session.
+
+## 0.3.10 · 1 December 2026
+
+- Use native trackpad gesture phases to distinguish a held swipe from release and momentum. Require 1,050 pixels of additional pull after reaching the bottom and at least 460 ms within the gesture. Hold the preview through pauses and dismiss it immediately on release before the threshold. Keep the Add Page button as the direct action.
+- Add a Pages sidebar in the notebook toolbar. Navigate by thumbnail, select ranges with Shift-click, toggle individual selections with Command-click, delete a selection in one undoable action, and drag selected pages to reorder. Page numbers, contents, and saved order follow the change.
+- Put the notebook in its own scrolling viewport so zoom and horizontal panning stay below the fixed toolbar. Give the leather cover title and contents a recessed shadow.
+- Compiled and signed the native build, then verified 0.3.10 and its editor assets through the Desktop launcher. Background checks covered release and momentum cancellation, the longer threshold, range selection, grouped reordering, deletion through the last page, and the captured undo state. No live notebook was opened for testing. GitHub remains unreachable from this session.
