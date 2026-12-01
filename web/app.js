@@ -105,6 +105,7 @@ function addPage(notebook, refreshContents, origin) {
   window.getSelection().removeAllRanges();
   window.getSelection().addRange(range);
   message("Page " + notebook.pages.length + " added");
+  return item;
 }
 
 function animateNewPage(paper, origin) {
@@ -411,9 +412,31 @@ function render() {
   dictate.addEventListener("mousedown", event => event.preventDefault());
   actions.append(dictate, menu);
   mountPageNavigation(notebook, pageTools, numbers, refreshContents);
+  mountTablePicker(pageTools, () => tableInsertionTarget(notebook, refreshContents), viewer.controller.signal);
   viewer.thumbnails = mountThumbnails(notebook, notebookTools, refreshContents, viewer.controller.signal);
   mountZoom(notebook, actions);
   mountPagePull(notebook, refreshContents);
+}
+
+function tableInsertionTarget(notebook, refreshContents) {
+  const selection = window.getSelection();
+  const focused = document.activeElement?.closest(".writing > *");
+  const anchor = selection?.anchorNode;
+  const element = (anchor instanceof Element ? anchor : anchor?.parentElement)?.closest(".writing > .editable");
+  const reference = focused || element;
+  const pageId = reference?.closest("[data-page]")?.dataset.page || notebook.current;
+  const range = element && element === reference && selection.rangeCount && element.contains(selection.focusNode)
+    ? selection.getRangeAt(0).cloneRange() : null;
+  range?.collapse(false);
+  return rows => {
+    if (activeBook() !== notebook) return;
+    const existing = notebook.pages.find(page => page.id === pageId) || notebook.pages[0];
+    const sheet = existing || addPage(notebook, refreshContents);
+    if (!sheet) return;
+    if (existing && !pageId) go(notebook, sheet.id);
+    const editor = sheetEditors.get(sheet.id);
+    editor?.insertTable(rows, reference, range);
+  };
 }
 
 function mountPageNavigation(notebook, tools, numbers, refreshContents) {
@@ -789,7 +812,7 @@ function mountPagePull(notebook, refreshContents) {
   }, { signal });
 }
 function focusEnd(el, atStart = false) {
-  if (el.tagName === "SECTION") el = el.querySelector("math-field:not([hidden])") || el.querySelector("textarea") || el;
+  if (el.tagName === "SECTION") el = el.querySelector("math-field:not([hidden])") || el.querySelector("textarea, .table-entry") || el;
   el.focus();
   if (el.tagName === "MATH-FIELD") return;
   if (el.tagName === "TEXTAREA") { el.setSelectionRange(atStart ? 0 : el.value.length, atStart ? 0 : el.value.length); return; }
@@ -956,9 +979,11 @@ function renderSheet(notebook, sheet, refreshContents, pageNumber) {
     if (!writing.contains(el)) return null;
     if (el.tagName === "TEXTAREA") return { id: el.closest(".cell")?.id, offset: el.selectionStart, end: el.selectionEnd };
     if (el.tagName === "MATH-FIELD") return { id: el.closest(".cell")?.id, math: true };
+    const point = el.classList.contains("table-entry")
+      ? { id: el.closest(".cell").id, tableCell: el.dataset.tableCell } : { id: el.id };
     const selection = window.getSelection();
     if (!selection.rangeCount || !el.contains(selection.anchorNode) || !el.contains(selection.focusNode)) {
-      return { id: el.id, offset: 0 };
+      return { ...point, offset: 0 };
     }
     const range = document.createRange();
     range.selectNodeContents(el);
@@ -966,7 +991,7 @@ function renderSheet(notebook, sheet, refreshContents, pageNumber) {
     const offset = noteLength(range.cloneContents());
     range.selectNodeContents(el);
     range.setEnd(selection.focusNode, selection.focusOffset);
-    return { id: el.id, offset, end: noteLength(range.cloneContents()) };
+    return { ...point, offset, end: noteLength(range.cloneContents()) };
   }
   function checkpoint(group = null) {
     const now = Date.now();
@@ -991,9 +1016,12 @@ function renderSheet(notebook, sheet, refreshContents, pageNumber) {
     const area = block.querySelector("textarea");
     if (area?.closest("[hidden]")) block.dispatchEvent(new Event("editEquation"));
     if (area) { area.focus(); area.setSelectionRange(point.offset, point.end ?? point.offset); return; }
-    block.focus();
+    const target = point.tableCell === undefined ? block : [...block.querySelectorAll(".table-entry")]
+      .find(cell => cell.dataset.tableCell === point.tableCell);
+    if (!target) return;
+    target.focus();
     const selection = window.getSelection();
-    selection.setBaseAndExtent(...notePoint(block, point.offset), ...notePoint(block, point.end ?? point.offset));
+    selection.setBaseAndExtent(...notePoint(target, point.offset), ...notePoint(target, point.end ?? point.offset));
   }
   function moveHistory(redo) {
     const from = redo ? history.redo : history.undo;
@@ -1019,7 +1047,8 @@ function renderSheet(notebook, sheet, refreshContents, pageNumber) {
       return;
     }
     const entry = event.target.closest(".editable, .cell");
-    if (entry) checkpoint(entry.id + (event.inputType?.startsWith("delete") ? ":delete" : ":write"));
+    if (entry) checkpoint(entry.id + (event.target.dataset.tableCell || "") +
+      (event.inputType?.startsWith("delete") ? ":delete" : ":write"));
   });
   function storeProse(entry, el) {
     entry.text = el.innerText;
@@ -1087,6 +1116,108 @@ function renderSheet(notebook, sheet, refreshContents, pageNumber) {
     scheduleFlow(sheet);
     return nextEl;
   }
+  function insertTable(rows, reference, range) {
+    if (!rows) return;
+    checkpoint();
+    const entry = { ...block("table", tableText(rows)), rows };
+    const at = reference?.parentElement === writing ? reference : writing.lastElementChild;
+    const current = at?.id === titleEntry.id ? titleEntry : sheet.blocks.find(item => item.id === at?.id);
+    let element;
+    if (current && current.kind !== "title" && at.classList.contains("editable") && range &&
+        at.contains(range.startContainer) && at.contains(range.endContainer)) {
+      const before = document.createRange(), after = document.createRange();
+      before.selectNodeContents(at); before.setEnd(range.startContainer, range.startOffset);
+      after.selectNodeContents(at); after.setStart(range.endContainer, range.endOffset);
+      const head = before.cloneContents();
+      const tail = node("div");
+      tail.append(after.cloneContents());
+      if (!noteLength(head) && current.kind === "p") {
+        sheet.blocks.splice(indexOf(current), 1, entry);
+        element = makeBlock(entry);
+        at.replaceWith(element);
+      } else {
+        at.replaceChildren(head);
+        storeProse(current, at);
+        element = addAfter(current, entry, at);
+      }
+      if (noteLength(tail)) {
+        const paragraph = block("p", tail.textContent);
+        paragraph.rich = safeNoteHTML(tail.innerHTML);
+        const next = addAfter(entry, paragraph, element);
+        storeProse(paragraph, next);
+      }
+    } else if (current) {
+      if (current.kind === "p" && !current.text && !current.list) {
+        sheet.blocks.splice(indexOf(current), 1, entry);
+        element = makeBlock(entry);
+        at.replaceWith(element);
+      } else element = addAfter(current, entry, at);
+    } else {
+      sheet.blocks.push(entry);
+      element = makeBlock(entry);
+      writing.append(element);
+    }
+    if (!element.nextElementSibling || element.nextElementSibling.classList.contains("cell")) {
+      addAfter(entry, block(), element);
+    }
+    focusEnd(element, true);
+    scheduleFlow(sheet);
+    refreshContents();
+    save();
+  }
+  function makeTable(entry) {
+    const cell = node("section", "cell note-table-block");
+    cell.id = entry.id;
+    const rows = tableRows(entry.rows) || [[""]];
+    const table = node("table", "note-table");
+    table.setAttribute("aria-label", "Table");
+    table.style.minWidth = 72 * rows[0].length + "px";
+    const tbody = node("tbody");
+    const fields = [];
+    rows.forEach((row, rowIndex) => {
+      const tr = node("tr");
+      row.forEach((value, columnIndex) => {
+        const td = node("td");
+        const field = node("div", "table-entry", value);
+        field.contentEditable = "plaintext-only";
+        field.setAttribute("role", "textbox");
+        field.setAttribute("aria-multiline", "true");
+        field.setAttribute("aria-label", "Row " + (rowIndex + 1) + ", column " + (columnIndex + 1));
+        field.dataset.tableCell = String(fields.length);
+        fields.push(field);
+        td.append(field);
+        tr.append(td);
+      });
+      tbody.append(tr);
+    });
+    cell.addEventListener("input", event => {
+      const index = Number(event.target.dataset.tableCell);
+      if (!Number.isInteger(index) || fields[index] !== event.target) return;
+      rows[Math.floor(index / rows[0].length)][index % rows[0].length] = event.target.innerText;
+      entry.rows = rows;
+      entry.text = tableText(rows);
+      scheduleFlow(sheet);
+      refreshContents();
+      save();
+    });
+    cell.addEventListener("keydown", event => {
+      if (event.isComposing || !event.target.classList.contains("table-entry")) return;
+      const index = Number(event.target.dataset.tableCell);
+      const nextSheet = notebook.pages[notebook.pages.indexOf(sheet) + 1];
+      const next = cell.nextElementSibling || sheetEditors.get(nextSheet?.id)?.writing.firstElementChild;
+      let target;
+      if (event.key === "Tab") target = fields[index + (event.shiftKey ? -1 : 1)] ||
+        (event.shiftKey ? cell.previousElementSibling : next);
+      else if (event.key === "Enter" && !event.shiftKey) target = fields[index + rows[0].length] || next;
+      else if (event.key === "Escape") target = next;
+      if (!target) return;
+      event.preventDefault();
+      focusEnd(target, true);
+    });
+    table.append(tbody);
+    cell.append(table);
+    return cell;
+  }
   function outputFor(entry, cell) {
     cell.querySelectorAll("pre,img").forEach(el => el.remove());
     if (entry.output?.text) cell.append(node("pre", "", entry.output.text));
@@ -1099,6 +1230,7 @@ function renderSheet(notebook, sheet, refreshContents, pageNumber) {
     }
   }
   function makeBlock(entry) {
+    if (entry.kind === "table") return makeTable(entry);
     if (entry.kind === "latex") {
       const cell = node("section", "cell equation-cell");
       cell.id = entry.id;
@@ -1296,9 +1428,28 @@ function renderSheet(notebook, sheet, refreshContents, pageNumber) {
     el.onpaste = event => {
       event.preventDefault();
       const html = !isTitle && event.clipboardData.getData("text/html");
+      const plain = event.clipboardData.getData("text/plain");
+      const rows = !isTitle && pastedTable(html, plain);
+      if (rows) {
+        const selection = window.getSelection();
+        const range = selection.rangeCount && el.contains(selection.anchorNode) && el.contains(selection.focusNode)
+          ? selection.getRangeAt(0).cloneRange() : null;
+        offerTable(rows, () => {
+          if (el.isConnected) insertTable(rows, el, range);
+        }, () => {
+          if (!el.isConnected) return;
+          if (range) {
+            el.focus();
+            selection.removeAllRanges();
+            selection.addRange(range);
+          } else focusEnd(el);
+          document.execCommand("insertText", false, plain || tableText(rows));
+        });
+        return;
+      }
       const rich = html ? safeNoteHTML(html) : "";
       if (rich) document.execCommand("insertHTML", false, rich);
-      else document.execCommand("insertText", false, event.clipboardData.getData("text/plain"));
+      else document.execCommand("insertText", false, plain);
     };
     el.onkeydown = event => {
       if (event.isComposing) return;
@@ -1363,6 +1514,16 @@ function renderSheet(notebook, sheet, refreshContents, pageNumber) {
         event.preventDefault();
         const forward = event.key === "ArrowRight";
         focusEnd(forward ? el.nextElementSibling : el.previousElementSibling, forward);
+        return;
+      }
+      const dimensions = !isTitle && /^\/t-(\d+)-(\d+)$/i.exec(el.innerText.trim());
+      if (dimensions && [" ", "Enter"].includes(event.key)) {
+        event.preventDefault();
+        const rows = emptyTable(Number(dimensions[1]), Number(dimensions[2]));
+        if (!rows) { message("Use 1–" + tableLimits.rows + " rows and 1–" + tableLimits.columns + " columns."); return; }
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        insertTable(rows, el, range);
         return;
       }
       const command = /^\/(c|l|h1|h2)$/i.exec(el.innerText.trim());
@@ -1437,7 +1598,7 @@ function renderSheet(notebook, sheet, refreshContents, pageNumber) {
   function renderBlocks() {
     writing.replaceChildren(...(sheet.continuation ? [] : [makeBlock(titleEntry)]), ...sheet.blocks.map(makeBlock));
   }
-  sheetEditors.set(sheet.id, { writing, makeBlock, checkpoint, selectionPoint, restorePoint, storeProse, titleEntry, refreshContents });
+  sheetEditors.set(sheet.id, { writing, makeBlock, checkpoint, selectionPoint, restorePoint, storeProse, titleEntry, refreshContents, insertTable });
   renderBlocks();
   writing.onclick = event => {
     if (event.target !== writing) return;
@@ -1694,8 +1855,13 @@ function readNotebookCopy(raw) {
       paper: ["lines", "grid"].includes(sheet.paper) ? sheet.paper : "blank",
       position: sheet.position === "landscape" ? "landscape" : "portrait",
       blocks: sheet.blocks.map(entry => {
-        if (!["p", "h1", "h2", "code", "latex"].includes(entry?.kind) || typeof entry.text !== "string") throw invalid();
+        if (!["p", "h1", "h2", "code", "latex", "table"].includes(entry?.kind) || typeof entry.text !== "string") throw invalid();
         const item = block(entry.kind, entry.text);
+        if (entry.kind === "table") {
+          item.rows = tableRows(entry.rows);
+          if (!item.rows) throw invalid();
+          item.text = tableText(item.rows);
+        }
         if (["p", "h1", "h2"].includes(entry.kind)) {
           if (typeof entry.rich === "string") item.rich = safeNoteHTML(entry.rich);
           if (noteAlignments.includes(entry.align)) item.align = entry.align;
@@ -1751,7 +1917,7 @@ function exportsFor(notebook, ext) {
   const contents = [];
   const cover = [{ kind: "title", text: notebook.title }];
   const sections = [{ position: "portrait", blocks: cover }];
-  let html = "<!doctype html><html><head><meta charset='utf-8'><style>body{font:12pt -apple-system,sans-serif}h1,h2,h3{break-after:avoid}p,pre{white-space:pre-wrap;overflow-wrap:anywhere}img{max-width:100%}pre{font:10pt Menlo,monospace}section{break-before:page;page-break-before:always}</style></head><body><h1>" + escape(notebook.title) + "</h1>";
+  let html = "<!doctype html><html><head><meta charset='utf-8'><style>body{font:12pt -apple-system,sans-serif}h1,h2,h3{break-after:avoid}p,pre{white-space:pre-wrap;overflow-wrap:anywhere}img{max-width:100%}pre{font:10pt Menlo,monospace}section{break-before:page;page-break-before:always}table{border-collapse:collapse}td{border:1px solid #000;background:#fff;color:#000;padding:4px 7px;white-space:pre-wrap}</style></head><body><h1>" + escape(notebook.title) + "</h1>";
   for (const entry of contentsFor(notebook)) {
     const text = entry.text + (numbered(notebook) ? "  " + entry.range : "");
     contents.push("<p>" + (entry.kind === "h2" ? "&nbsp;&nbsp;" : "") + escape(text) + "</p>");
@@ -1765,7 +1931,14 @@ function exportsFor(notebook, ext) {
     if (!sheet.continuation) plain.push(heading(sheet.title, 2));
     html += "<section>" + (sheet.continuation ? "" : "<h2>" + escape(sheet.title) + "</h2>");
     for (const entry of sheet.blocks) {
-      if (entry.kind === "code") {
+      if (entry.kind === "table") {
+        const rows = tableRows(entry.rows) || [[""]];
+        const markup = "<table>" + rows.map(row => "<tr>" + row.map(value =>
+          "<td>" + escape(value).replaceAll("\n", "<br>") + "</td>").join("") + "</tr>").join("") + "</table>";
+        plain.push(markdown ? markup : tableText(rows));
+        html += markup;
+        pdfBlocks.push({ kind: "code", text: tableText(rows) });
+      } else if (entry.kind === "code") {
         pdfBlocks.push({ kind: "code", text: entry.text });
         if (entry.output?.text) pdfBlocks.push({ kind: "code", text: entry.output.text });
         for (const image of entry.output?.images || []) pdfBlocks.push({ kind: "image", text: image });

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.11
+
+- Detect pasted HTML, spreadsheet, CSV and Markdown tables. Offer an editable table or the original plain text.
+- Add a Table picker with a hover or drag size preview, plus the `/t-rows-columns` shortcut.
+- Save editable tables with black borders and white cells. Preserve the data in notebook copies and exports.
+
 ## 0.3.10
 
 - Require a longer, continuous trackpad pull after reaching the bottom. Pause while holding to keep the preview. Release before the threshold to dismiss it immediately, and ignore momentum.

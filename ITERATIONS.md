@@ -49,3 +49,10 @@ Update this file with every completed change and commit it with the source. Push
 - Add a Pages sidebar in the notebook toolbar. Navigate by thumbnail, select ranges with Shift-click, toggle individual selections with Command-click, delete a selection in one undoable action, and drag selected pages to reorder. Page numbers, contents, and saved order follow the change.
 - Put the notebook in its own scrolling viewport so zoom and horizontal panning stay below the fixed toolbar. Give the leather cover title and contents a recessed shadow.
 - Compiled and signed the native build, then verified 0.3.10 and its editor assets through the Desktop launcher. Background checks covered release and momentum cancellation, the longer threshold, range selection, grouped reordering, deletion through the last page, and the captured undo state. No live notebook was opened for testing. GitHub remains unreachable from this session.
+
+## 0.3.11 · 1 December 2026
+
+- Offer Convert to table or Paste as text when a notebook paragraph receives tabular clipboard data. Recognize HTML tables, TSV, CSV and Markdown locally.
+- Add a Table picker to the top toolbar. Hover or drag across the grid to choose dimensions. Use `/t-rows-columns` and Space or Enter for direct insertion. Table cells are editable, black-bordered and white.
+- Save table data in notebook copies and exports. TXT and PDF carry the cell data as delimited text. Markdown and Word receive HTML table markup.
+- Background checks covered clipboard detection, picker drag, import and export, and the bundled editor files. Verified the signed 0.3.11 build through the Desktop launcher. No live notebook was opened during testing. GitHub remains unreachable from this session.
