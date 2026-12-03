@@ -1,5 +1,9 @@
 # Changelog
 
+## 3 December 2026 · Publication documentation
+
+Clarified Zote's purpose, native/web/Python architecture, setup prerequisites and verification limits for a public source reader. Preserved the existing application release and local notebooks.
+
 ## 0.3.11
 
 - Detect pasted HTML, spreadsheet, CSV and Markdown tables. Offer an editable table or the original plain text.

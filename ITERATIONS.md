@@ -1,5 +1,12 @@
 # Zote iterations
 
+## 3 December 2026 · GitHub publication preparation
+
+- Located the existing eight-commit source history through `c4838b1`; preserve it when publishing rather than replacing it with a new source dump.
+- Added a public README introduction, architecture map, platform/Python prerequisites and lightweight source-check commands. Notebook libraries, exports, speech weights and compiled bundles remain excluded.
+- Checked all six first-party editor JavaScript files and Python worker syntax. Compiled the current Swift sources against the existing speech framework into an isolated temporary location. The existing local bundle failed strict signature checking because of Finder resource metadata; a separate copy with that metadata cleared, the freshly compiled executable and a fresh ad-hoc signature passed deep/strict signature verification. The installed/running app and user notebooks were not changed. No fresh microphone, dictation or live Jupyter interaction is claimed.
+- Tracked-source credential-pattern scan found no matching private-key or common token patterns. GitHub publication is pending refreshed authentication: the old CLI token is invalid, SSH authentication fails, and the in-app GitHub browser is signed out. Verify remote divergence and the final remote commit after login.
+
 Update this file with every completed change and commit it with the source. Push completed commits to `za522/zote`. See [AGENTS.md](AGENTS.md) for the checkout and verification workflow.
 
 ## 0.3.5 · 29 November 2026
