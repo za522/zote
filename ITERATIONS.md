@@ -1,5 +1,11 @@
 # Zote iterations
 
+## 3 December 2026 · GitHub publication completed
+
+- Refreshed the existing GitHub CLI authorization through the signed-in Chrome account and created [za522/zote](https://github.com/za522/zote) as the public source repository.
+- Fetched the empty remote, pushed the existing history without rewriting dates or commits, and verified remote `main` at `ec992ca5270add3018ee5ce719356771ad9ba577`. The earlier authentication/publication blockers below are resolved.
+- This follow-up records publication only; it does not change the installed application, notebooks or the verification limits recorded during preparation.
+
 ## 3 December 2026 · GitHub publication preparation
 
 - Located the existing eight-commit source history through `c4838b1`; preserve it when publishing rather than replacing it with a new source dump.
